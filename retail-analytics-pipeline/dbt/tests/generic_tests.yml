@@ -1,0 +1,87 @@
+# dbt/tests/generic_tests.yml
+# Data quality tests for all staging and mart models
+
+version: 2
+
+sources:
+  - name: raw
+    description: "Raw POS data loaded from S3 / local CSV"
+    tables:
+      - name: transactions
+        columns:
+          - name: transaction_id
+            tests: [unique, not_null]
+          - name: store_id
+            tests: [not_null]
+          - name: revenue
+            tests: [not_null]
+      - name: products
+        columns:
+          - name: product_id
+            tests: [unique, not_null]
+      - name: stores
+        columns:
+          - name: store_id
+            tests: [unique, not_null]
+
+models:
+  - name: stg_transactions
+    description: "Cleaned and validated POS transactions"
+    columns:
+      - name: transaction_id
+        tests: [unique, not_null]
+      - name: store_id
+        tests: [not_null]
+      - name: revenue
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: "revenue != 0"
+      - name: discount_pct
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 1
+      - name: date
+        tests: [not_null]
+
+  - name: stg_products
+    description: "Cleaned product catalog"
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+      - name: unit_price
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "unit_price > 0"
+
+  - name: mart_daily_sales
+    description: "Daily KPI mart — primary Power BI source"
+    columns:
+      - name: date
+        tests: [not_null]
+      - name: gross_revenue
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "gross_revenue >= 0"
+      - name: return_rate_pct
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100
+
+  - name: mart_store_kpis
+    description: "Store-level KPI aggregations"
+    columns:
+      - name: store_id
+        tests: [unique, not_null]
+      - name: net_revenue
+        tests: [not_null]
+
+  - name: mart_product_performance
+    description: "Product performance rankings"
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+      - name: revenue_rank
+        tests: [not_null]
